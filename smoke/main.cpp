@@ -202,6 +202,25 @@ int main() {
         if (gb.loadState(cut_path)) fail(8, "a state with a short WRAM record loaded");
         if (memcmp(gb.wramData(0), wram_before.data(), wram_before.size())) fail(8, "a refused state changed WRAM");
         unlink(cut_path.c_str());
+        // A PC record with no payload would load as PC 0; it is refused instead.
+        static const char pc_label[] = "pc";
+        size_t pc_at = 0;
+        for (size_t at = 6 + thumb; at + sizeof pc_label + 5 <= n && !pc_at; at++)
+            if (!memcmp(&bytes[at], pc_label, sizeof pc_label) && bytes[at + 3] == 0 && bytes[at + 4] == 0 && bytes[at + 5] == 2)
+                pc_at = at;
+        if (!pc_at) fail(8, "could not find the PC record");
+        std::vector<char> empty_pc(bytes.begin(), bytes.begin() + n);
+        empty_pc[pc_at + 5] = 0;
+        empty_pc.erase(empty_pc.begin() + (std::ptrdiff_t)(pc_at + 6), empty_pc.begin() + (std::ptrdiff_t)(pc_at + 8));
+        int regs_before[10], regs_after[10];
+        gb.getRegs(regs_before);
+        cut = std::fopen(cut_path.c_str(), "wb");
+        if (!cut || std::fwrite(empty_pc.data(), 1, empty_pc.size(), cut) != empty_pc.size() || std::fclose(cut))
+            fail(8, "could not write the state with an empty PC record");
+        if (gb.loadState(cut_path)) fail(8, "a state with an empty PC record loaded");
+        gb.getRegs(regs_after);
+        if (memcmp(regs_before, regs_after, sizeof regs_before)) fail(8, "a refused state changed the CPU registers");
+        unlink(cut_path.c_str());
     }
     {
         // States from the 2014 engine (header 0x00 0x01) use another format and are refused.

@@ -2,7 +2,7 @@
   "module": "libgambatte",
   "compiler": "clang++",
   "engine": "gambatte",
-  "revision": "0f7b509cb3605f0e6132312136c8b40e1c5c2173",
+  "revision": "d11e2ffa35555f67ab2bf89226cc9b98bb1f1f93",
   "license": "gambatte/COPYING",
   "sources": [
     "gambatte/libgambatte/src/bitmap_font.cpp",
