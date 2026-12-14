@@ -7,7 +7,6 @@ complete records, CPU records present) before anything touches the running
 machine. Rejects ROMs over 32 MiB before pow2ceil and widens the linint
 output bound so it cannot undercount.
 ---
-index 11811aa..14e34f1 100644
 diff --git a/common/resample/src/linint.h b/common/resample/src/linint.h
 index 597b2ab..39b6e90 100644
 --- a/common/resample/src/linint.h
