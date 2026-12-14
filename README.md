@@ -48,11 +48,11 @@ save states by file path, and sets a save directory for battery RAM.
 
 ## Layout
 
-- `gambatte/`: the engine, kept in this repository as Provenance vendored it.
-  `libgambatte/` is a copy of gambatte-core's library with Provenance's
-  RetroAchievements memory accessors (`PATCHES.md`, `patches/`); `common/` holds
-  Gambatte's shared helpers and resampler. There is no upstream fork to pin, so
-  this repository's commit is the engine revision.
+- `gambatte/`: the engine, a submodule of
+  [Provenance-Emu/gambatte-core](https://github.com/Provenance-Emu/gambatte-core)
+  on its `Provenance-master` branch: upstream gambatte-core plus Provenance's
+  RetroAchievements memory accessors and state-loading hardening.
+  `engine.json`'s `revision` is the commit it builds.
 - `engine.json`: source allowlist, compiler flags, exported headers.
 - `smoke/main.cpp`: test program. It boots a generated Game Boy cartridge,
   checks the picture, the square-wave sound and the resampler, and checks that a

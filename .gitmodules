@@ -1,0 +1,4 @@
+[submodule "gambatte"]
+	path = gambatte
+	url = https://github.com/Provenance-Emu/gambatte-core
+	branch = Provenance-master

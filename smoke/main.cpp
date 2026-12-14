@@ -23,16 +23,18 @@ static void fail(int code, const char *what) {
 }
 
 // Gambatte asks the frontend for input through this callback; nothing is pressed.
-class NoInput : public gambatte::InputGetter {
-public:
-    unsigned calls = 0;
-    unsigned operator()() override { ++calls; return 0; }
-};
+static unsigned input_calls = 0;
+static unsigned no_input(void *context) {
+    if (context == &input_calls) ++input_calls;
+    return 0;
+}
 
 static const int width = 160, height = 144;
 // One video frame is 35112 stereo samples; runFor may overshoot by up to 2064.
 static const std::size_t frame_samples = 35112, overshoot = 2064;
-static const unsigned long shade = 0x123456;
+// Gambatte keeps DMG colours as 15-bit BGR and widens each 5-bit channel back
+// to 8 bits, so pick channels that survive that unchanged (0 and 255).
+static const unsigned long shade = 0xFF00FF;
 
 // A 32 KiB ROM-only cartridge. The program starts a 512 Hz square wave on
 // sound channel 2, sets every background colour to shade 3, then counts at
@@ -106,13 +108,13 @@ int main() {
     FILE *file = fopen(rom_path.c_str(), "wb");
     if (!file || fwrite(rom.data(), 1, rom.size(), file) != rom.size() || fclose(file)) fail(2, "could not write the ROM");
 
-    NoInput input;
-    gb.setInputGetter(&input);
+    gb.setInputGetter(&no_input, &input_calls);
     gb.setSaveDir(dir);
     for (int pal = 0; pal < 3; pal++)
         for (int colour = 0; colour < 4; colour++)
             gb.setDmgPaletteColor(pal, colour, colour == 3 ? shade : 0xFFFFFF);
-    const gambatte::LoadRes result = gb.load(rom_path, gambatte::GB::FORCE_DMG);
+    // As the bridge loads a DMG cartridge: no boot ROM, no CGB_MODE.
+    const gambatte::LoadRes result = gb.load(rom_path, gambatte::GB::NO_BIOS);
     if (result != gambatte::LOADRES_OK) {
         fprintf(stderr, "smoke: load: %s\n", gambatte::to_string(result).c_str());
         return 2;
@@ -136,7 +138,7 @@ int main() {
     if (high - low < 1000) fail(6, "the square wave is silent");
     if (frame.audio.size() < frame_samples - overshoot || frame.audio.size() > frame_samples + overshoot)
         fail(6, "a frame is not about 35112 samples");
-    if (input.calls == 0) fail(7, "the input callback was never called");
+    if (input_calls == 0) fail(7, "the input callback was never called");
 
     // The bridge's resampler: 2097152 Hz stereo down to 48 kHz.
     Resampler *resampler = ResamplerInfo::get(2).create(2097152, 48000, 2 * overshoot);
@@ -169,15 +171,27 @@ int main() {
         std::fwrite(bytes.data(), 1, n - 7, cut);
         std::fclose(cut);
         if (gb.loadState(cut_path)) fail(8, "a truncated state loaded");
-        // A state that ends after its thumbnail has no CPU records.
-        const size_t thumb = (size_t(uint8_t(bytes[2])) << 16) | (size_t(uint8_t(bytes[3])) << 8) | uint8_t(bytes[4]);
-        if (5 + thumb >= n) fail(8, "the thumbnail length is wrong");
+        // A state that ends after its thumbnail has no CPU records. The header
+        // is 0xFF, the format version and the mode, then the thumbnail length.
+        if (uint8_t(bytes[0]) != 0xFF) fail(8, "the state header changed");
+        const size_t thumb = (size_t(uint8_t(bytes[3])) << 16) | (size_t(uint8_t(bytes[4])) << 8) | uint8_t(bytes[5]);
+        if (6 + thumb >= n) fail(8, "the thumbnail length is wrong");
         cut = std::fopen(cut_path.c_str(), "wb");
         if (!cut) fail(8, "could not copy the state");
-        std::fwrite(bytes.data(), 1, 5 + thumb, cut);
+        std::fwrite(bytes.data(), 1, 6 + thumb, cut);
         std::fclose(cut);
         if (gb.loadState(cut_path)) fail(8, "a state without records loaded");
         unlink(cut_path.c_str());
+    }
+    {
+        // States from the 2014 engine (header 0x00 0x01) use another format and are refused.
+        const std::string old_path = dir + "/old.gqs";
+        std::FILE *old = std::fopen(old_path.c_str(), "wb");
+        const unsigned char header[] = {0x00, 0x01, 0x00, 0x00, 0x00, 'c', 'c', 0x00, 0x00, 0x00, 0x04, 1, 2, 3, 4};
+        if (!old || std::fwrite(header, 1, sizeof header, old) != sizeof header || std::fclose(old))
+            fail(8, "could not write the old state");
+        if (gb.loadState(old_path)) fail(8, "a 2014-format state loaded");
+        unlink(old_path.c_str());
     }
     if (!gb.loadState(state_path)) fail(8, "loadState failed");
     for (int i = 0; i < 8; i++) {
