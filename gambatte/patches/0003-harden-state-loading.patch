@@ -67,7 +67,7 @@ index 7f9c36f..5eadc64 100644
  	defaultSaveBasePath_.clear();
  	ggUndoList_.clear();
 diff --git a/libgambatte/src/statesaver.cpp b/libgambatte/src/statesaver.cpp
-index 44c4433..aa2d722 100644
+index 44c4433..1c2c855 100644
 --- a/libgambatte/src/statesaver.cpp
 +++ b/libgambatte/src/statesaver.cpp
 @@ -21,6 +21,8 @@
@@ -178,7 +178,7 @@ index 44c4433..aa2d722 100644
  			read(file, state.arg, sizeof state.arg); \
  		} \
  	}; \
-@@ -421,9 +423,62 @@ bool StateSaver::saveState(SaveState const &state,
+@@ -421,9 +423,70 @@ bool StateSaver::saveState(SaveState const &state,
  	return !file.fail();
  }
  
@@ -222,8 +222,16 @@ index 44c4433..aa2d722 100644
 +	if (!file)
 +		return false;
 +
-+	std::string contents((std::istreambuf_iterator<char>(file)),
-+	                     std::istreambuf_iterator<char>());
++	// A state is a few hundred KiB at most (thumbnail, WRAM, VRAM, cart RAM);
++	// stop reading past this so a huge file can't exhaust memory.
++	std::size_t const maxStateSize = 8 * 1024 * 1024;
++	std::string contents;
++	char chunk[64 * 1024];
++	while (file.read(chunk, sizeof chunk) || file.gcount() > 0) {
++		if (static_cast<std::size_t>(file.gcount()) > maxStateSize - contents.size())
++			return false;
++		contents.append(chunk, static_cast<std::size_t>(file.gcount()));
++	}
 +	if (file.bad() || !wellFormed(contents, list))
 +		return false;
 +

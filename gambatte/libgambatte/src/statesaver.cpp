@@ -461,8 +461,16 @@ bool StateSaver::readState(std::string const &filename, std::string &data) {
 	if (!file)
 		return false;
 
-	std::string contents((std::istreambuf_iterator<char>(file)),
-	                     std::istreambuf_iterator<char>());
+	// A state is a few hundred KiB at most (thumbnail, WRAM, VRAM, cart RAM);
+	// stop reading past this so a huge file can't exhaust memory.
+	std::size_t const maxStateSize = 8 * 1024 * 1024;
+	std::string contents;
+	char chunk[64 * 1024];
+	while (file.read(chunk, sizeof chunk) || file.gcount() > 0) {
+		if (static_cast<std::size_t>(file.gcount()) > maxStateSize - contents.size())
+			return false;
+		contents.append(chunk, static_cast<std::size_t>(file.gcount()));
+	}
 	if (file.bad() || !wellFormed(contents, list))
 		return false;
 
