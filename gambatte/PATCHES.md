@@ -100,7 +100,8 @@ gambatte-libretro hands RetroArch in `retro_set_memory_maps`.
 
 ## Core-Gambatte hardening (not from Provenance)
 
-- `statesaver.cpp`: `loadState` first walks the whole file (version byte, thumbnail, every record's length) and refuses a truncated or malformed state before writing into live memory.
-- `gambatte.cpp`: `GB::loadState` seeds the staging `SaveState` from the running machine, so a record an older state lacks keeps its current value instead of an uninitialized one.
+- `statesaver.cpp`: `readState` reads the file once and walks it (version byte, thumbnail, every record's length, CPU `cc`/`pc` records present); `loadStateData` then parses that same buffer, so the file can't change between the check and the load.
+- `gambatte.cpp`: `GB::loadState` validates the file before it touches the machine, then seeds the staging `SaveState` from the running machine, so a record an older state lacks keeps its current value instead of an uninitialized one.
+- The whole set is `patches/0003-harden-state-loading.patch`.
 - `mem/cartridge.cpp`: `loadROM` refuses files over 32 MiB before narrowing the bank count.
 - `common/resample/src/linint.h`: `maxOut` counts the extra frame `resample` can emit when it starts by interpolating from the previous block.

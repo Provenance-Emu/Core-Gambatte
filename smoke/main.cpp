@@ -169,6 +169,14 @@ int main() {
         std::fwrite(bytes.data(), 1, n - 7, cut);
         std::fclose(cut);
         if (gb.loadState(cut_path)) fail(8, "a truncated state loaded");
+        // A state that ends after its thumbnail has no CPU records.
+        const size_t thumb = (size_t(uint8_t(bytes[2])) << 16) | (size_t(uint8_t(bytes[3])) << 8) | uint8_t(bytes[4]);
+        if (5 + thumb >= n) fail(8, "the thumbnail length is wrong");
+        cut = std::fopen(cut_path.c_str(), "wb");
+        if (!cut) fail(8, "could not copy the state");
+        std::fwrite(bytes.data(), 1, 5 + thumb, cut);
+        std::fclose(cut);
+        if (gb.loadState(cut_path)) fail(8, "a state without records loaded");
         unlink(cut_path.c_str());
     }
     if (!gb.loadState(state_path)) fail(8, "loadState failed");
