@@ -425,7 +425,7 @@ bool StateSaver::saveState(SaveState const &state,
 
 // Walks the whole state without touching emulator state: header, thumbnail,
 // then label + 24-bit length + payload records. Rejects unknown versions,
-// truncated records, trailing garbage and states without the CPU records, so a
+// truncated records, trailing garbage and states missing the CPU or RAM records, so a
 // damaged state is refused before anything writes into live memory.
 static bool wellFormed(std::string const &data, SaverList const &list) {
 	std::istringstream file(data);
@@ -437,15 +437,21 @@ static bool wellFormed(std::string const &data, SaverList const &list) {
 	if (!file || static_cast<unsigned long>(file.gcount()) != thumbnail)
 		return false;
 
-	bool cycleCounter = false, pc = false;
+	// Every gambatte version writes the CPU registers and the RAM blocks, so a
+	// state without them is damaged, not old.
+	static char const *const required[] = {
+		"cc", "pc", "sp", "a", "b", "c", "d", "e", "f", "h", "l", "vram", "wram", "hram"
+	};
+	std::size_t const nrequired = sizeof required / sizeof required[0];
+	bool seen[sizeof required / sizeof required[0]] = {};
 	Array<char> const labelbuf(list.maxLabelsize());
 	while (file.peek() != std::char_traits<char>::eof()) {
 		file.getline(labelbuf, list.maxLabelsize(), NUL);
 		if (!file)
 			return false;
 
-		cycleCounter = cycleCounter || !std::strcmp(labelbuf, "cc");
-		pc = pc || !std::strcmp(labelbuf, "pc");
+		for (std::size_t i = 0; i < nrequired; ++i)
+			seen[i] = seen[i] || !std::strcmp(labelbuf, required[i]);
 
 		unsigned long const size = get24(file);
 		file.ignore(size);
@@ -453,7 +459,11 @@ static bool wellFormed(std::string const &data, SaverList const &list) {
 			return false;
 	}
 
-	return cycleCounter && pc;
+	for (std::size_t i = 0; i < nrequired; ++i) {
+		if (!seen[i])
+			return false;
+	}
+	return true;
 }
 
 bool StateSaver::readState(std::string const &filename, std::string &data) {
