@@ -7,10 +7,10 @@ complete records, CPU records present) before anything touches the running
 machine. Rejects ROMs over 32 MiB before pow2ceil and widens the linint
 output bound so it cannot undercount.
 ---
-diff --git a/common/resample/src/linint.h b/common/resample/src/linint.h
+diff --git a/Cores/Gambatte/Sources/libgambatte/common/resample/src/linint.h b/Cores/Gambatte/Sources/libgambatte/common/resample/src/linint.h
 index 597b2ab..39b6e90 100644
---- a/common/resample/src/linint.h
-+++ b/common/resample/src/linint.h
+--- a/Cores/Gambatte/Sources/libgambatte/common/resample/src/linint.h
++++ b/Cores/Gambatte/Sources/libgambatte/common/resample/src/linint.h
 @@ -33,7 +33,9 @@ public:
  	void exactRatio(unsigned long &mul, unsigned long &div) const { mul = 0x10000; div = ratio_; }
  
@@ -22,10 +22,10 @@ index 597b2ab..39b6e90 100644
  	}
  
  	std::size_t resample(short *out, short const *in, std::size_t inlen);
-diff --git a/libgambatte/src/gambatte.cpp b/libgambatte/src/gambatte.cpp
+diff --git a/Cores/Gambatte/Sources/libgambatte/libgambatte/src/gambatte.cpp b/Cores/Gambatte/Sources/libgambatte/libgambatte/src/gambatte.cpp
 index 11811aa..8a41a32 100644
---- a/libgambatte/src/gambatte.cpp
-+++ b/libgambatte/src/gambatte.cpp
+--- a/Cores/Gambatte/Sources/libgambatte/libgambatte/src/gambatte.cpp
++++ b/Cores/Gambatte/Sources/libgambatte/libgambatte/src/gambatte.cpp
 @@ -131,13 +131,20 @@ void GB::setDmgPaletteColor(int palNum, int colorNum, unsigned long rgb32) {
  }
  
@@ -50,10 +50,10 @@ index 11811aa..8a41a32 100644
  			p_->cpu.loadState(state);
  			return true;
  		}
-diff --git a/libgambatte/src/mem/cartridge.cpp b/libgambatte/src/mem/cartridge.cpp
+diff --git a/Cores/Gambatte/Sources/libgambatte/libgambatte/src/mem/cartridge.cpp b/Cores/Gambatte/Sources/libgambatte/libgambatte/src/mem/cartridge.cpp
 index 7f9c36f..5eadc64 100644
---- a/libgambatte/src/mem/cartridge.cpp
-+++ b/libgambatte/src/mem/cartridge.cpp
+--- a/Cores/Gambatte/Sources/libgambatte/libgambatte/src/mem/cartridge.cpp
++++ b/Cores/Gambatte/Sources/libgambatte/libgambatte/src/mem/cartridge.cpp
 @@ -635,7 +635,12 @@ LoadRes Cartridge::loadROM(std::string const &romfile,
  	}
  
@@ -68,10 +68,10 @@ index 7f9c36f..5eadc64 100644
  
  	defaultSaveBasePath_.clear();
  	ggUndoList_.clear();
-diff --git a/libgambatte/src/statesaver.cpp b/libgambatte/src/statesaver.cpp
+diff --git a/Cores/Gambatte/Sources/libgambatte/libgambatte/src/statesaver.cpp b/Cores/Gambatte/Sources/libgambatte/libgambatte/src/statesaver.cpp
 index 44c4433..1c2c855 100644
---- a/libgambatte/src/statesaver.cpp
-+++ b/libgambatte/src/statesaver.cpp
+--- a/Cores/Gambatte/Sources/libgambatte/libgambatte/src/statesaver.cpp
++++ b/Cores/Gambatte/Sources/libgambatte/libgambatte/src/statesaver.cpp
 @@ -21,6 +21,8 @@
  #include "array.h"
  #include <algorithm>
@@ -253,10 +253,10 @@ index 44c4433..1c2c855 100644
  		return false;
  
  	file.ignore();
-diff --git a/libgambatte/src/statesaver.h b/libgambatte/src/statesaver.h
+diff --git a/Cores/Gambatte/Sources/libgambatte/libgambatte/src/statesaver.h b/Cores/Gambatte/Sources/libgambatte/libgambatte/src/statesaver.h
 index 269fbf3..2150a1b 100644
---- a/libgambatte/src/statesaver.h
-+++ b/libgambatte/src/statesaver.h
+--- a/Cores/Gambatte/Sources/libgambatte/libgambatte/src/statesaver.h
++++ b/Cores/Gambatte/Sources/libgambatte/libgambatte/src/statesaver.h
 @@ -38,6 +38,11 @@ public:
  			uint_least32_t const *videoBuf, std::ptrdiff_t pitch,
  			std::string const &filename);
