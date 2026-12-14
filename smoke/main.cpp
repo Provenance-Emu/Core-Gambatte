@@ -157,6 +157,28 @@ int main() {
     std::vector<Frame> recorded;
     for (int i = 0; i < 8; i++) recorded.push_back(run_frame());
     if (recorded.front().counter == recorded.back().counter) fail(8, "the program is not running");
+    {
+        // A truncated state must be refused before it touches the machine.
+        std::FILE *in = std::fopen(state_path.c_str(), "rb");
+        std::vector<char> bytes(1 << 20);
+        const size_t n = in ? std::fread(bytes.data(), 1, bytes.size(), in) : 0;
+        if (in) std::fclose(in);
+        const std::string cut_path = dir + "/cut.gqs";
+        std::FILE *cut = std::fopen(cut_path.c_str(), "wb");
+        if (!cut || n < 64) fail(8, "could not copy the state");
+        std::fwrite(bytes.data(), 1, n - 7, cut);
+        std::fclose(cut);
+        if (gb.loadState(cut_path)) fail(8, "a truncated state loaded");
+        // A state that ends after its thumbnail has no CPU records.
+        const size_t thumb = (size_t(uint8_t(bytes[2])) << 16) | (size_t(uint8_t(bytes[3])) << 8) | uint8_t(bytes[4]);
+        if (5 + thumb >= n) fail(8, "the thumbnail length is wrong");
+        cut = std::fopen(cut_path.c_str(), "wb");
+        if (!cut) fail(8, "could not copy the state");
+        std::fwrite(bytes.data(), 1, 5 + thumb, cut);
+        std::fclose(cut);
+        if (gb.loadState(cut_path)) fail(8, "a state without records loaded");
+        unlink(cut_path.c_str());
+    }
     if (!gb.loadState(state_path)) fail(8, "loadState failed");
     for (int i = 0; i < 8; i++) {
         const Frame replay = run_frame();

@@ -21,6 +21,8 @@
 #include "array.h"
 #include <algorithm>
 #include <fstream>
+#include <iterator>
+#include <sstream>
 #include <functional>
 #include <vector>
 #include <cstring>
@@ -43,7 +45,7 @@ enum AsciiChar {
 struct Saver {
 	char const *label;
 	void (*save)(std::ofstream &file, SaveState const &state);
-	void (*load)(std::ifstream &file, SaveState &state);
+	void (*load)(std::istream &file, SaveState &state);
 	std::size_t labelsize;
 };
 
@@ -98,13 +100,13 @@ static void write(std::ofstream &file, bool const *data, std::size_t size) {
 		std::bind1st(std::mem_fun(&std::ofstream::put), &file));
 }
 
-static unsigned long get24(std::ifstream &file) {
+static unsigned long get24(std::istream &file) {
 	unsigned long tmp = file.get() & 0xFF;
 	tmp =   tmp << 8 | (file.get() & 0xFF);
 	return  tmp << 8 | (file.get() & 0xFF);
 }
 
-static unsigned long read(std::ifstream &file) {
+static unsigned long read(std::istream &file) {
 	unsigned long size = get24(file);
 	if (size > 4) {
 		file.ignore(size - 4);
@@ -122,23 +124,23 @@ static unsigned long read(std::ifstream &file) {
 	return out;
 }
 
-static inline void read(std::ifstream &file, unsigned char &data) {
+static inline void read(std::istream &file, unsigned char &data) {
 	data = read(file) & 0xFF;
 }
 
-static inline void read(std::ifstream &file, unsigned short &data) {
+static inline void read(std::istream &file, unsigned short &data) {
 	data = read(file) & 0xFFFF;
 }
 
-static inline void read(std::ifstream &file, unsigned long &data) {
+static inline void read(std::istream &file, unsigned long &data) {
 	data = read(file);
 }
 
-static inline void read(std::ifstream &file, bool &data) {
+static inline void read(std::istream &file, bool &data) {
 	data = read(file);
 }
 
-static void read(std::ifstream &file, unsigned char *buf, std::size_t bufsize) {
+static void read(std::istream &file, unsigned char *buf, std::size_t bufsize) {
 	std::size_t const size = get24(file);
 	std::size_t const minsize = std::min(size, bufsize);
 	file.read(reinterpret_cast<char*>(buf), minsize);
@@ -150,7 +152,7 @@ static void read(std::ifstream &file, unsigned char *buf, std::size_t bufsize) {
 	}
 }
 
-static void read(std::ifstream &file, bool *buf, std::size_t bufsize) {
+static void read(std::istream &file, bool *buf, std::size_t bufsize) {
 	std::size_t const size = get24(file);
 	std::size_t const minsize = std::min(size, bufsize);
 	for (std::size_t i = 0; i < minsize; ++i)
@@ -180,7 +182,7 @@ private:
 
 static void pushSaver(SaverList::list_t &list, char const *label,
 		void (*save)(std::ofstream &file, SaveState const &state),
-		void (*load)(std::ifstream &file, SaveState &state),
+		void (*load)(std::istream &file, SaveState &state),
 		std::size_t labelsize) {
 	Saver saver = { label, save, load, labelsize };
 	list.push_back(saver);
@@ -190,7 +192,7 @@ SaverList::SaverList() {
 #define ADD(arg) do { \
 	struct Func { \
 		static void save(std::ofstream &file, SaveState const &state) { write(file, state.arg); } \
-		static void load(std::ifstream &file, SaveState &state) { read(file, state.arg); } \
+		static void load(std::istream &file, SaveState &state) { read(file, state.arg); } \
 	}; \
 	pushSaver(list, label, Func::save, Func::load, sizeof label); \
 } while (0)
@@ -200,7 +202,7 @@ SaverList::SaverList() {
 		static void save(std::ofstream &file, SaveState const &state) { \
 			write(file, state.arg.get(), state.arg.size()); \
 		} \
-		static void load(std::ifstream &file, SaveState &state) { \
+		static void load(std::istream &file, SaveState &state) { \
 			read(file, state.arg.ptr, state.arg.size()); \
 		} \
 	}; \
@@ -212,7 +214,7 @@ SaverList::SaverList() {
 		static void save(std::ofstream &file, SaveState const &state) { \
 			write(file, state.arg, sizeof state.arg); \
 		} \
-		static void load(std::ifstream &file, SaveState &state) { \
+		static void load(std::istream &file, SaveState &state) { \
 			read(file, state.arg, sizeof state.arg); \
 		} \
 	}; \
@@ -421,9 +423,80 @@ bool StateSaver::saveState(SaveState const &state,
 	return !file.fail();
 }
 
-bool StateSaver::loadState(SaveState &state, std::string const &filename) {
+// Walks the whole state without touching emulator state: header, thumbnail,
+// then label + 24-bit length + payload records. Rejects unknown versions,
+// truncated records, trailing garbage and states missing the CPU or RAM records, so a
+// damaged state is refused before anything writes into live memory.
+static bool wellFormed(std::string const &data, SaverList const &list) {
+	std::istringstream file(data);
+	if (file.get() != 0 || file.get() != 1)
+		return false;
+
+	unsigned long const thumbnail = get24(file);
+	file.ignore(thumbnail);
+	if (!file || static_cast<unsigned long>(file.gcount()) != thumbnail)
+		return false;
+
+	// Every gambatte version writes the CPU registers and the RAM blocks, so a
+	// state without them is damaged, not old.
+	static char const *const required[] = {
+		"cc", "pc", "sp", "a", "b", "c", "d", "e", "f", "h", "l", "vram", "wram", "hram"
+	};
+	std::size_t const nrequired = sizeof required / sizeof required[0];
+	bool seen[sizeof required / sizeof required[0]] = {};
+	Array<char> const labelbuf(list.maxLabelsize());
+	while (file.peek() != std::char_traits<char>::eof()) {
+		file.getline(labelbuf, list.maxLabelsize(), NUL);
+		if (!file)
+			return false;
+
+		for (std::size_t i = 0; i < nrequired; ++i)
+			seen[i] = seen[i] || !std::strcmp(labelbuf, required[i]);
+
+		unsigned long const size = get24(file);
+		file.ignore(size);
+		if (!file || static_cast<unsigned long>(file.gcount()) != size)
+			return false;
+	}
+
+	for (std::size_t i = 0; i < nrequired; ++i) {
+		if (!seen[i])
+			return false;
+	}
+	return true;
+}
+
+bool StateSaver::readState(std::string const &filename, std::string &data) {
 	std::ifstream file(filename.c_str(), std::ios_base::binary);
-	if (!file || file.get() != 0)
+	if (!file)
+		return false;
+
+	// A state is a few hundred KiB at most (thumbnail, WRAM, VRAM, cart RAM);
+	// stop reading past this so a huge file can't exhaust memory.
+	std::size_t const maxStateSize = 8 * 1024 * 1024;
+	std::string contents;
+	char chunk[64 * 1024];
+	while (file.read(chunk, sizeof chunk) || file.gcount() > 0) {
+		if (static_cast<std::size_t>(file.gcount()) > maxStateSize - contents.size())
+			return false;
+		contents.append(chunk, static_cast<std::size_t>(file.gcount()));
+	}
+	if (file.bad() || !wellFormed(contents, list))
+		return false;
+
+	data.swap(contents);
+	return true;
+}
+
+bool StateSaver::loadState(SaveState &state, std::string const &filename) {
+	std::string data;
+	return readState(filename, data) && loadStateData(state, data);
+}
+
+// data must have passed readState, so every record read below is complete.
+bool StateSaver::loadStateData(SaveState &state, std::string const &data) {
+	std::istringstream file(data);
+	if (file.get() != 0)
 		return false;
 
 	file.ignore();

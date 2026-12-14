@@ -38,6 +38,11 @@ public:
 			uint_least32_t const *videoBuf, std::ptrdiff_t pitch,
 			std::string const &filename);
 	static bool loadState(SaveState &state, std::string const &filename);
+	// Reads the whole file once and checks its structure, so the state can be
+	// validated before anything touches the running machine.
+	static bool readState(std::string const &filename, std::string &data);
+	// Loads records from data that readState accepted.
+	static bool loadStateData(SaveState &state, std::string const &data);
 
 private:
 	StateSaver();
