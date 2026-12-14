@@ -11,8 +11,8 @@ let package = Package(
     targets: [
         .binaryTarget(
             name: "libgambatte",
-            url: "https://github.com/Provenance-Emu/Core-Gambatte/releases/download/v0.1.0/libgambatte.xcframework.zip",
-            checksum: "0000000000000000000000000000000000000000000000000000000000000000"
+            url: "https://github.com/Provenance-Emu/Core-Gambatte/releases/download/v0.1.1/libgambatte.xcframework.zip",
+            checksum: "836861faf8a76e8af7c237791052a804a416fb345ffd337d52f41b2b1a8d01b1"
         )
     ]
 )
