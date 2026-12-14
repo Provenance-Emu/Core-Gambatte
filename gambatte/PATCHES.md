@@ -97,3 +97,10 @@ gambatte-libretro hands RetroArch in `retro_set_memory_maps`.
    for p in patches/*.patch; do git apply "$p" && echo "Applied: $p"; done
    ```
 3. Resolve any conflicts manually, then update this file with any new patch versions.
+
+## Core-Gambatte hardening (not from Provenance)
+
+- `statesaver.cpp`: `loadState` first walks the whole file (version byte, thumbnail, every record's length) and refuses a truncated or malformed state before writing into live memory.
+- `gambatte.cpp`: `GB::loadState` seeds the staging `SaveState` from the running machine, so a record an older state lacks keeps its current value instead of an uninitialized one.
+- `mem/cartridge.cpp`: `loadROM` refuses files over 32 MiB before narrowing the bank count.
+- `common/resample/src/linint.h`: `maxOut` counts the extra frame `resample` can emit when it starts by interpolating from the previous block.

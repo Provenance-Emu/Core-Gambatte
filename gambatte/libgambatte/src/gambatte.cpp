@@ -136,6 +136,9 @@ bool GB::loadState(std::string const &filepath) {
 
 		SaveState state;
 		p_->cpu.setStatePtrs(state);
+		// Start from the running machine, so a record an older state lacks keeps
+		// its current value instead of an uninitialized one.
+		p_->cpu.saveState(state);
 
 		if (StateSaver::loadState(state, filepath)) {
 			p_->cpu.loadState(state);

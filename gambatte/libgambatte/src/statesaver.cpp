@@ -421,7 +421,39 @@ bool StateSaver::saveState(SaveState const &state,
 	return !file.fail();
 }
 
+// Walks the whole file without touching emulator state: header, thumbnail, then
+// label + 24-bit length + payload records. Rejects unknown versions, truncated
+// records and trailing garbage, so a damaged state is refused before
+// loadState writes into live memory.
+static bool wellFormed(std::string const &filename, SaverList const &list) {
+	std::ifstream file(filename.c_str(), std::ios_base::binary);
+	if (!file || file.get() != 0 || file.get() != 1)
+		return false;
+
+	unsigned long const thumbnail = get24(file);
+	file.ignore(thumbnail);
+	if (!file || static_cast<unsigned long>(file.gcount()) != thumbnail)
+		return false;
+
+	Array<char> const labelbuf(list.maxLabelsize());
+	while (file.peek() != std::char_traits<char>::eof()) {
+		file.getline(labelbuf, list.maxLabelsize(), NUL);
+		if (!file)
+			return false;
+
+		unsigned long const size = get24(file);
+		file.ignore(size);
+		if (!file || static_cast<unsigned long>(file.gcount()) != size)
+			return false;
+	}
+
+	return true;
+}
+
 bool StateSaver::loadState(SaveState &state, std::string const &filename) {
+	if (!wellFormed(filename, list))
+		return false;
+
 	std::ifstream file(filename.c_str(), std::ios_base::binary);
 	if (!file || file.get() != 0)
 		return false;

@@ -635,7 +635,12 @@ LoadRes Cartridge::loadROM(std::string const &romfile,
 	}
 
 	std::size_t const filesize = rom->size();
-	rombanks = std::max(pow2ceil(filesize / 0x4000), 2u);
+	// The largest Game Boy mappers address 8 MiB; refuse anything far beyond
+	// that before the bank count is narrowed to unsigned and used to size memory.
+	if (filesize > 0x2000000ul)
+		return LOADRES_BAD_FILE_OR_UNKNOWN_MBC;
+
+	rombanks = std::max(pow2ceil(static_cast<unsigned>(filesize / 0x4000)), 2u);
 
 	defaultSaveBasePath_.clear();
 	ggUndoList_.clear();

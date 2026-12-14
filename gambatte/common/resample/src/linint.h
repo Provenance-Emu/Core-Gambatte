@@ -33,7 +33,9 @@ public:
 	void exactRatio(unsigned long &mul, unsigned long &div) const { mul = 0x10000; div = ratio_; }
 
 	std::size_t maxOut(std::size_t inlen) const {
-		return inlen ? u48div(inlen - 1, 0xffff, ratio_) + 1 : 0;
+		// One more input frame than the block: resample() can start by
+		// interpolating from the previous block's last sample.
+		return inlen ? u48div(inlen, 0xffff, ratio_) + 1 : 0;
 	}
 
 	std::size_t resample(short *out, short const *in, std::size_t inlen);
