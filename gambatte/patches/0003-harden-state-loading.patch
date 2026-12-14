@@ -23,25 +23,27 @@ index 597b2ab..39b6e90 100644
  
  	std::size_t resample(short *out, short const *in, std::size_t inlen);
 diff --git a/libgambatte/src/gambatte.cpp b/libgambatte/src/gambatte.cpp
-index 11811aa..14e34f1 100644
+index 11811aa..8a41a32 100644
 --- a/libgambatte/src/gambatte.cpp
 +++ b/libgambatte/src/gambatte.cpp
-@@ -131,13 +131,19 @@ void GB::setDmgPaletteColor(int palNum, int colorNum, unsigned long rgb32) {
+@@ -131,13 +131,20 @@ void GB::setDmgPaletteColor(int palNum, int colorNum, unsigned long rgb32) {
  }
  
  bool GB::loadState(std::string const &filepath) {
 -	if (p_->cpu.loaded()) {
 +	std::string data;
 +	// Read and validate the file before anything touches the running machine:
-+	// saveSavedata and saveState both change live state.
++	// saveSavedata changes live state.
 +	if (p_->cpu.loaded() && StateSaver::readState(filepath, data)) {
  		p_->cpu.saveSavedata();
  
- 		SaveState state;
+-		SaveState state;
++		// Value-initialized, so a scalar record an older state lacks reads as
++		// zero instead of garbage. Not seeded with cpu.saveState: that advances
++		// the LCD into the last runFor's video buffer and mixes live timestamps
++		// with the loaded cycle counter.
++		SaveState state = SaveState();
  		p_->cpu.setStatePtrs(state);
-+		// Start from the running machine, so a record an older state lacks keeps
-+		// its current value instead of an uninitialized one.
-+		p_->cpu.saveState(state);
  
 -		if (StateSaver::loadState(state, filepath)) {
 +		if (StateSaver::loadStateData(state, data)) {

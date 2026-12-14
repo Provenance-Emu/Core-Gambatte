@@ -133,15 +133,16 @@ void GB::setDmgPaletteColor(int palNum, int colorNum, unsigned long rgb32) {
 bool GB::loadState(std::string const &filepath) {
 	std::string data;
 	// Read and validate the file before anything touches the running machine:
-	// saveSavedata and saveState both change live state.
+	// saveSavedata changes live state.
 	if (p_->cpu.loaded() && StateSaver::readState(filepath, data)) {
 		p_->cpu.saveSavedata();
 
-		SaveState state;
+		// Value-initialized, so a scalar record an older state lacks reads as
+		// zero instead of garbage. Not seeded with cpu.saveState: that advances
+		// the LCD into the last runFor's video buffer and mixes live timestamps
+		// with the loaded cycle counter.
+		SaveState state = SaveState();
 		p_->cpu.setStatePtrs(state);
-		// Start from the running machine, so a record an older state lacks keeps
-		// its current value instead of an uninitialized one.
-		p_->cpu.saveState(state);
 
 		if (StateSaver::loadStateData(state, data)) {
 			p_->cpu.loadState(state);
