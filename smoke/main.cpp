@@ -182,6 +182,26 @@ int main() {
         std::fclose(cut);
         if (gb.loadState(cut_path)) fail(8, "a state without records loaded");
         unlink(cut_path.c_str());
+        // A WRAM record one byte short is refused before anything is restored.
+        static const char wram_label[] = "wram";
+        size_t wram_at = 0;
+        for (size_t at = 6 + thumb; at + sizeof wram_label + 3 <= n && !wram_at; at++)
+            if (!memcmp(&bytes[at], wram_label, sizeof wram_label)) wram_at = at;
+        if (!wram_at) fail(8, "could not find the WRAM record");
+        const size_t len_at = wram_at + sizeof wram_label;
+        const size_t wram_len = (size_t(uint8_t(bytes[len_at])) << 16) | (size_t(uint8_t(bytes[len_at + 1])) << 8) | uint8_t(bytes[len_at + 2]);
+        std::vector<char> shorter(bytes.begin(), bytes.begin() + n);
+        shorter.erase(shorter.begin() + (std::ptrdiff_t)(len_at + 3));
+        shorter[len_at] = char((wram_len - 1) >> 16);
+        shorter[len_at + 1] = char((wram_len - 1) >> 8);
+        shorter[len_at + 2] = char(wram_len - 1);
+        const std::vector<unsigned char> wram_before(gb.wramData(0), gb.wramData(0) + gb.wramSize());
+        cut = std::fopen(cut_path.c_str(), "wb");
+        if (!cut || std::fwrite(shorter.data(), 1, shorter.size(), cut) != shorter.size() || std::fclose(cut))
+            fail(8, "could not write the short state");
+        if (gb.loadState(cut_path)) fail(8, "a state with a short WRAM record loaded");
+        if (memcmp(gb.wramData(0), wram_before.data(), wram_before.size())) fail(8, "a refused state changed WRAM");
+        unlink(cut_path.c_str());
     }
     {
         // States from the 2014 engine (header 0x00 0x01) use another format and are refused.
