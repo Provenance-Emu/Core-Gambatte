@@ -1,0 +1,93 @@
+{
+  "module": "libgambatte",
+  "compiler": "clang++",
+  "engine": "gambatte",
+  "license": "gambatte/COPYING",
+  "sources": [
+    "gambatte/libgambatte/src/bitmap_font.cpp",
+    "gambatte/libgambatte/src/cpu.cpp",
+    "gambatte/libgambatte/src/file/file.cpp",
+    "gambatte/libgambatte/src/gambatte.cpp",
+    "gambatte/libgambatte/src/initstate.cpp",
+    "gambatte/libgambatte/src/interrupter.cpp",
+    "gambatte/libgambatte/src/interruptrequester.cpp",
+    "gambatte/libgambatte/src/loadres.cpp",
+    "gambatte/libgambatte/src/mem/cartridge.cpp",
+    "gambatte/libgambatte/src/mem/memptrs.cpp",
+    "gambatte/libgambatte/src/mem/pakinfo.cpp",
+    "gambatte/libgambatte/src/mem/rtc.cpp",
+    "gambatte/libgambatte/src/memory.cpp",
+    "gambatte/libgambatte/src/sound.cpp",
+    "gambatte/libgambatte/src/sound/channel1.cpp",
+    "gambatte/libgambatte/src/sound/channel2.cpp",
+    "gambatte/libgambatte/src/sound/channel3.cpp",
+    "gambatte/libgambatte/src/sound/channel4.cpp",
+    "gambatte/libgambatte/src/sound/duty_unit.cpp",
+    "gambatte/libgambatte/src/sound/envelope_unit.cpp",
+    "gambatte/libgambatte/src/sound/length_counter.cpp",
+    "gambatte/libgambatte/src/state_osd_elements.cpp",
+    "gambatte/libgambatte/src/statesaver.cpp",
+    "gambatte/libgambatte/src/tima.cpp",
+    "gambatte/libgambatte/src/video.cpp",
+    "gambatte/libgambatte/src/video/ly_counter.cpp",
+    "gambatte/libgambatte/src/video/lyc_irq.cpp",
+    "gambatte/libgambatte/src/video/next_m0_time.cpp",
+    "gambatte/libgambatte/src/video/ppu.cpp",
+    "gambatte/libgambatte/src/video/sprite_mapper.cpp",
+    "gambatte/common/resample/src/chainresampler.cpp",
+    "gambatte/common/resample/src/i0.cpp",
+    "gambatte/common/resample/src/kaiser50sinc.cpp",
+    "gambatte/common/resample/src/kaiser70sinc.cpp",
+    "gambatte/common/resample/src/makesinckernel.cpp",
+    "gambatte/common/resample/src/resamplerinfo.cpp",
+    "gambatte/common/resample/src/u48div.cpp"
+  ],
+  "flags": [
+    "-DINT_LEAST_32",
+    "-DHAVE_STDINT_H=1",
+    "-fvisibility=default"
+  ],
+  "cxx_flags": [
+    "-std=gnu++11",
+    "-fno-exceptions",
+    "-fno-rtti"
+  ],
+  "includes": [
+    "gambatte/libgambatte/include",
+    "gambatte/libgambatte/src",
+    "gambatte/libgambatte/src/file",
+    "gambatte/libgambatte/src/mem",
+    "gambatte/libgambatte/src/sound",
+    "gambatte/libgambatte/src/video",
+    "gambatte/common",
+    "gambatte/common/resample",
+    "gambatte/common/resample/src"
+  ],
+  "headers": {
+    "gambatte/libgambatte/include/gambatte.h": "gambatte/gambatte.h",
+    "gambatte/libgambatte/include/gbint.h": "gambatte/gbint.h",
+    "gambatte/libgambatte/include/inputgetter.h": "gambatte/inputgetter.h",
+    "gambatte/libgambatte/include/loadres.h": "gambatte/loadres.h",
+    "gambatte/libgambatte/include/pakinfo.h": "gambatte/pakinfo.h",
+    "gambatte/common/resample/resampler.h": "gambatte/resample/resampler.h",
+    "gambatte/common/resample/resamplerinfo.h": "gambatte/resample/resamplerinfo.h"
+  },
+  "header_rewrites": {
+    "gambatte/gbint.h": [
+      [
+        "#ifdef HAVE_CSTDINT",
+        "#if 1 // Core-Gambatte: the engine is built with the fixed-width types, so every consumer must see them"
+      ]
+    ]
+  },
+  "module_requires": [
+    "cplusplus"
+  ],
+  "smoke": "smoke/main.cpp",
+  "smoke_flags": [
+    "-std=gnu++17"
+  ],
+  "link": [
+    "c++"
+  ]
+}
