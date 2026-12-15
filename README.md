@@ -33,9 +33,17 @@ The engine is built with `HAVE_STDINT_H`, so `gambatte::uint_least32_t` is
 same type without defining anything; the old `INT_LEAST_32` and
 `HAVE_STDINT_H` defines are no longer needed.
 
-The host defines no engine symbols. It hands Gambatte a `gambatte::InputGetter`
-subclass for the buttons (`smoke/main.cpp` has a minimal one), loads ROMs and
-save states by file path, and sets a save directory for battery RAM.
+The host defines no engine symbols. For the buttons it passes
+`setInputGetter` a function, `unsigned (void *context)`, and the context it is
+called with (`smoke/main.cpp` has a minimal one); the context must stay valid
+while the core runs. The function returns the pressed buttons as bits: A 0x01,
+B 0x02, Select 0x04, Start 0x08, Right 0x10, Left 0x20, Up 0x40, Down 0x80. The
+host loads ROMs and save states by file path and sets a save directory for
+battery RAM.
+
+Coming from v0.1.x, two things break: `gambatte::InputGetter` is no longer a
+class to subclass, and save states from the old engine no longer load (battery
+`.sav` files still do). Release this as a new minor version, not a patch.
 
 | Platform | Minimum OS | Architectures |
 | --- | --- | --- |
@@ -48,11 +56,11 @@ save states by file path, and sets a save directory for battery RAM.
 
 ## Layout
 
-- `gambatte/`: the engine, kept in this repository as Provenance vendored it.
-  `libgambatte/` is a copy of gambatte-core's library with Provenance's
-  RetroAchievements memory accessors (`PATCHES.md`, `patches/`); `common/` holds
-  Gambatte's shared helpers and resampler. There is no upstream fork to pin, so
-  this repository's commit is the engine revision.
+- `gambatte/`: the engine, a submodule of
+  [Provenance-Emu/gambatte-core](https://github.com/Provenance-Emu/gambatte-core)
+  on its `Provenance-master` branch: upstream gambatte-core plus Provenance's
+  RetroAchievements memory accessors and state-loading hardening.
+  `engine.json`'s `revision` is the commit it builds.
 - `engine.json`: source allowlist, compiler flags, exported headers.
 - `smoke/main.cpp`: test program. It boots a generated Game Boy cartridge,
   checks the picture, the square-wave sound and the resampler, and checks that a
@@ -74,6 +82,7 @@ cancels it and releases both together. A merge that changes only CI, docs or
 `smoke/` releases nothing. For a minor or major version, run **Package
 XCFramework** by hand on `master` with the tag (`vMAJOR.MINOR.PATCH`); later
 merges count up from it. The first release, v0.1.0, needs this once.
+Until a v0.2.0 tag exists, the next merge releases v0.2.0 instead of a patch.
 
 The release commit points `Package.swift` at the new archive and carries the
 tag. It sits on no branch, so `Package.swift` on `master` keeps naming an older

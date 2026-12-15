@@ -2,21 +2,48 @@
   "module": "libgambatte",
   "compiler": "clang++",
   "engine": "gambatte",
+  "revision": "d11e2ffa35555f67ab2bf89226cc9b98bb1f1f93",
   "license": "gambatte/COPYING",
   "sources": [
     "gambatte/libgambatte/src/bitmap_font.cpp",
     "gambatte/libgambatte/src/cpu.cpp",
+    "gambatte/libgambatte/src/file/crc32.cpp",
     "gambatte/libgambatte/src/file/file.cpp",
     "gambatte/libgambatte/src/gambatte.cpp",
     "gambatte/libgambatte/src/initstate.cpp",
     "gambatte/libgambatte/src/interrupter.cpp",
     "gambatte/libgambatte/src/interruptrequester.cpp",
     "gambatte/libgambatte/src/loadres.cpp",
+    "gambatte/libgambatte/src/mem/camera.cpp",
     "gambatte/libgambatte/src/mem/cartridge.cpp",
+    "gambatte/libgambatte/src/mem/huc3_chip.cpp",
+    "gambatte/libgambatte/src/mem/infrared.cpp",
+    "gambatte/libgambatte/src/mem/mbc/huc1.cpp",
+    "gambatte/libgambatte/src/mem/mbc/huc3.cpp",
+    "gambatte/libgambatte/src/mem/mbc/m161.cpp",
+    "gambatte/libgambatte/src/mem/mbc/mbc0.cpp",
+    "gambatte/libgambatte/src/mem/mbc/mbc1.cpp",
+    "gambatte/libgambatte/src/mem/mbc/mbc2.cpp",
+    "gambatte/libgambatte/src/mem/mbc/mbc3.cpp",
+    "gambatte/libgambatte/src/mem/mbc/mbc5.cpp",
+    "gambatte/libgambatte/src/mem/mbc/mmm01.cpp",
+    "gambatte/libgambatte/src/mem/mbc/pocket_camera.cpp",
+    "gambatte/libgambatte/src/mem/mbc/wisdom_tree.cpp",
     "gambatte/libgambatte/src/mem/memptrs.cpp",
     "gambatte/libgambatte/src/mem/pakinfo.cpp",
+    "gambatte/libgambatte/src/mem/remote.cpp",
     "gambatte/libgambatte/src/mem/rtc.cpp",
+    "gambatte/libgambatte/src/mem/sgb.cpp",
+    "gambatte/libgambatte/src/mem/snes_spc/SNES_SPC.cpp",
+    "gambatte/libgambatte/src/mem/snes_spc/SNES_SPC_misc.cpp",
+    "gambatte/libgambatte/src/mem/snes_spc/SNES_SPC_state.cpp",
+    "gambatte/libgambatte/src/mem/snes_spc/SPC_DSP.cpp",
+    "gambatte/libgambatte/src/mem/snes_spc/SPC_Filter.cpp",
+    "gambatte/libgambatte/src/mem/snes_spc/dsp.cpp",
+    "gambatte/libgambatte/src/mem/snes_spc/spc.cpp",
+    "gambatte/libgambatte/src/mem/time.cpp",
     "gambatte/libgambatte/src/memory.cpp",
+    "gambatte/libgambatte/src/newstate.cpp",
     "gambatte/libgambatte/src/sound.cpp",
     "gambatte/libgambatte/src/sound/channel1.cpp",
     "gambatte/libgambatte/src/sound/channel2.cpp",
@@ -55,10 +82,6 @@
   "includes": [
     "gambatte/libgambatte/include",
     "gambatte/libgambatte/src",
-    "gambatte/libgambatte/src/file",
-    "gambatte/libgambatte/src/mem",
-    "gambatte/libgambatte/src/sound",
-    "gambatte/libgambatte/src/video",
     "gambatte/common",
     "gambatte/common/resample",
     "gambatte/common/resample/src"
@@ -70,13 +93,20 @@
     "gambatte/libgambatte/include/loadres.h": "gambatte/loadres.h",
     "gambatte/libgambatte/include/pakinfo.h": "gambatte/pakinfo.h",
     "gambatte/common/resample/resampler.h": "gambatte/resample/resampler.h",
-    "gambatte/common/resample/resamplerinfo.h": "gambatte/resample/resamplerinfo.h"
+    "gambatte/common/resample/resamplerinfo.h": "gambatte/resample/resamplerinfo.h",
+    "gambatte/libgambatte/src/newstate.h": "gambatte/newstate.h"
   },
   "header_rewrites": {
     "gambatte/gbint.h": [
       [
         "#ifdef HAVE_CSTDINT",
         "#if 1 // Core-Gambatte: the engine is built with the fixed-width types, so every consumer must see them"
+      ]
+    ],
+    "gambatte/gambatte.h": [
+      [
+        "#include \"../src/newstate.h\"",
+        "#include \"newstate.h\""
       ]
     ]
   },

@@ -24,13 +24,35 @@ jobs:
     with:
       tooling-ref: 4bfe23054f6ac804a23ccdc17ae1e6059c6d7ded
 
+  # The gambatte-core engine changed the input API and the save-state format, so
+  # the first automatic release after it is v0.2.0, not the next patch. Once a
+  # v0.2.0 or newer tag exists this picks nothing and merges count up by patch
+  # again; this job can then be removed.
+  minimum:
+    if: ${{ github.ref == 'refs/heads/master' && github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.pick.outputs.version }}
+    steps:
+      - id: pick
+        env:
+          FLOOR: v0.2.0
+        run: |
+          set -euo pipefail
+          latest=$(git ls-remote --tags --refs "https://github.com/$GITHUB_REPOSITORY.git" | sed 's|.*refs/tags/||' \
+            | { grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' || true; } | sort -V | tail -n 1)
+          if [[ -z "$latest" || "$(printf '%s\n%s\n' "$latest" "$FLOOR" | sort -V | tail -n 1)" != "$latest" ]]; then
+            echo "version=$FLOOR" >> "$GITHUB_OUTPUT"
+            echo "Releasing $FLOOR: the newest tag is ${latest:-none}" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
   release:
-    needs: package
-    if: ${{ github.ref == 'refs/heads/master' && (github.event_name == 'push' || inputs.version != '') }}
+    needs: [package, minimum]
+    if: ${{ !cancelled() && needs.package.result == 'success' && needs.minimum.result != 'failure' && github.ref == 'refs/heads/master' && (github.event_name == 'push' || inputs.version != '') }}
     uses: Provenance-Emu/.github/.github/workflows/release-core.yml@4bfe23054f6ac804a23ccdc17ae1e6059c6d7ded
     permissions:
       contents: write
     with:
       tooling-ref: 4bfe23054f6ac804a23ccdc17ae1e6059c6d7ded
-      version: ${{ inputs.version }}
+      version: ${{ inputs.version || needs.minimum.outputs.version }}
       settle-minutes: 5
