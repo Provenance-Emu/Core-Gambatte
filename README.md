@@ -82,6 +82,7 @@ cancels it and releases both together. A merge that changes only CI, docs or
 `smoke/` releases nothing. For a minor or major version, run **Package
 XCFramework** by hand on `master` with the tag (`vMAJOR.MINOR.PATCH`); later
 merges count up from it. The first release, v0.1.0, needs this once.
+Until a v0.2.0 tag exists, the next merge releases v0.2.0 instead of a patch.
 
 The release commit points `Package.swift` at the new archive and carries the
 tag. It sits on no branch, so `Package.swift` on `master` keeps naming an older
