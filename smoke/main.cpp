@@ -33,8 +33,9 @@ static const int width = 160, height = 144;
 // One video frame is 35112 stereo samples; runFor may overshoot by up to 2064.
 static const std::size_t frame_samples = 35112, overshoot = 2064;
 // Gambatte keeps DMG colours as 15-bit BGR and widens each 5-bit channel back
-// to 8 bits, so pick channels that survive that unchanged (0 and 255).
-static const unsigned long shade = 0xFF00FF;
+// to 8 bits, so pick channels that survive that unchanged (0 and 255). Pure red
+// also shows a red/blue swap in that conversion, which magenta would hide.
+static const unsigned long shade = 0xFF0000;
 
 // A 32 KiB ROM-only cartridge. The program starts a 512 Hz square wave on
 // sound channel 2, sets every background colour to shade 3, then counts at
@@ -93,6 +94,28 @@ static Frame run_frame() {
     frame.video = video;
     frame.counter = gb.wramData(0)[0];
     return frame;
+}
+
+// A save state is a header, a thumbnail, then records: a NUL-terminated label,
+// a 24-bit big-endian payload size and the payload. Walks them from the first
+// record, so bytes inside a payload are never taken for a label. Returns the
+// label's offset and sets size, or returns 0 if the label is missing or a
+// record runs past the end.
+static size_t find_record(const std::vector<char> &bytes, size_t n, size_t first, const char *label, size_t &size) {
+    for (size_t at = first; at < n;) {
+        const void *nul = memchr(&bytes[at], 0, n - at);
+        if (!nul) return 0;
+        const size_t len_at = size_t(static_cast<const char *>(nul) - bytes.data()) + 1;
+        if (n - len_at < 3) return 0;
+        const size_t len = (size_t(uint8_t(bytes[len_at])) << 16) | (size_t(uint8_t(bytes[len_at + 1])) << 8) | uint8_t(bytes[len_at + 2]);
+        if (len > n - len_at - 3) return 0;
+        if (!strcmp(&bytes[at], label)) {
+            size = len;
+            return at;
+        }
+        at = len_at + 3 + len;
+    }
+    return 0;
 }
 
 static std::string temp_dir() {
@@ -184,12 +207,10 @@ int main() {
         unlink(cut_path.c_str());
         // A WRAM record one byte short is refused before anything is restored.
         static const char wram_label[] = "wram";
-        size_t wram_at = 0;
-        for (size_t at = 6 + thumb; at + sizeof wram_label + 3 <= n && !wram_at; at++)
-            if (!memcmp(&bytes[at], wram_label, sizeof wram_label)) wram_at = at;
-        if (!wram_at) fail(8, "could not find the WRAM record");
+        size_t wram_len = 0;
+        const size_t wram_at = find_record(bytes, n, 6 + thumb, wram_label, wram_len);
+        if (!wram_at || wram_len != gb.wramSize()) fail(8, "could not find the WRAM record");
         const size_t len_at = wram_at + sizeof wram_label;
-        const size_t wram_len = (size_t(uint8_t(bytes[len_at])) << 16) | (size_t(uint8_t(bytes[len_at + 1])) << 8) | uint8_t(bytes[len_at + 2]);
         std::vector<char> shorter(bytes.begin(), bytes.begin() + n);
         shorter.erase(shorter.begin() + (std::ptrdiff_t)(len_at + 3));
         shorter[len_at] = char((wram_len - 1) >> 16);
@@ -203,12 +224,9 @@ int main() {
         if (memcmp(gb.wramData(0), wram_before.data(), wram_before.size())) fail(8, "a refused state changed WRAM");
         unlink(cut_path.c_str());
         // A PC record with no payload would load as PC 0; it is refused instead.
-        static const char pc_label[] = "pc";
-        size_t pc_at = 0;
-        for (size_t at = 6 + thumb; at + sizeof pc_label + 5 <= n && !pc_at; at++)
-            if (!memcmp(&bytes[at], pc_label, sizeof pc_label) && bytes[at + 3] == 0 && bytes[at + 4] == 0 && bytes[at + 5] == 2)
-                pc_at = at;
-        if (!pc_at) fail(8, "could not find the PC record");
+        size_t pc_len = 0;
+        const size_t pc_at = find_record(bytes, n, 6 + thumb, "pc", pc_len);
+        if (!pc_at || pc_len != 2) fail(8, "could not find the PC record");
         std::vector<char> empty_pc(bytes.begin(), bytes.begin() + n);
         empty_pc[pc_at + 5] = 0;
         empty_pc.erase(empty_pc.begin() + (std::ptrdiff_t)(pc_at + 6), empty_pc.begin() + (std::ptrdiff_t)(pc_at + 8));

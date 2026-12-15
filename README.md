@@ -33,9 +33,17 @@ The engine is built with `HAVE_STDINT_H`, so `gambatte::uint_least32_t` is
 same type without defining anything; the old `INT_LEAST_32` and
 `HAVE_STDINT_H` defines are no longer needed.
 
-The host defines no engine symbols. It hands Gambatte a `gambatte::InputGetter`
-subclass for the buttons (`smoke/main.cpp` has a minimal one), loads ROMs and
-save states by file path, and sets a save directory for battery RAM.
+The host defines no engine symbols. For the buttons it passes
+`setInputGetter` a function, `unsigned (void *context)`, and the context it is
+called with (`smoke/main.cpp` has a minimal one); the context must stay valid
+while the core runs. The function returns the pressed buttons as bits: A 0x01,
+B 0x02, Select 0x04, Start 0x08, Right 0x10, Left 0x20, Up 0x40, Down 0x80. The
+host loads ROMs and save states by file path and sets a save directory for
+battery RAM.
+
+Coming from v0.1.x, two things break: `gambatte::InputGetter` is no longer a
+class to subclass, and save states from the old engine no longer load (battery
+`.sav` files still do). Release this as a new minor version, not a patch.
 
 | Platform | Minimum OS | Architectures |
 | --- | --- | --- |
