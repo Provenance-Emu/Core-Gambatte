@@ -346,6 +346,32 @@ int main() {
             fprintf(stderr, "smoke: clock read %u:%02u day %u, expected 2:05 day 0\n", hours, minutes, day);
             return 10;
         }
+        // A refused state must not touch battery-backed cartridge RAM either.
+        // Save a state, then give the live cartridge RAM a different pattern:
+        // a partial restore of the state would put the old pattern back.
+        const std::string clock_state = dir + "/clock.gqs", clock_cut = dir + "/clock-cut.gqs";
+        if (!clock.saveState(video.data(), width, clock_state)) fail(10, "the clock state did not save");
+        unsigned char *live = const_cast<unsigned char *>(clock.cartRamData());
+        for (size_t i = 0; i < sav.size(); i++) live[i] = (unsigned char)(i * 13 + 5);
+        const std::vector<unsigned char> changed(live, live + sav.size());
+        std::FILE *in = std::fopen(clock_state.c_str(), "rb");
+        std::vector<char> bytes(1 << 20);
+        const size_t n = in ? std::fread(bytes.data(), 1, bytes.size(), in) : 0;
+        if (in) std::fclose(in);
+        if (n < 64) fail(10, "could not copy the clock state");
+        size_t sram_len = 0;
+        const size_t thumb = (size_t(uint8_t(bytes[3])) << 16) | (size_t(uint8_t(bytes[4])) << 8) | uint8_t(bytes[5]);
+        if (!find_record(bytes, n, 6 + thumb, "sram", sram_len) || sram_len != sav.size())
+            fail(10, "could not find the cartridge RAM record");
+        write_file(clock_cut, bytes.data(), n - 7, "could not write the truncated clock state");
+        if (clock.loadState(clock_cut)) fail(10, "a truncated clock state loaded");
+        if (memcmp(clock.cartRamData(), changed.data(), changed.size()))
+            fail(10, "a refused state changed cartridge RAM");
+        // The full state does restore cartridge RAM, so the check above can fail.
+        if (!clock.loadState(clock_state)) fail(10, "the clock state did not load");
+        if (memcmp(clock.cartRamData(), sav.data(), sav.size())) fail(10, "the clock state did not restore cartridge RAM");
+        unlink(clock_cut.c_str());
+        unlink(clock_state.c_str());
         unlink(clock_path.c_str());
         unlink(sav_path.c_str());
         unlink(rtc_path.c_str());
