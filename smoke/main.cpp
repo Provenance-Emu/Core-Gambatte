@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <ctime>
 #include <string>
 #include <vector>
 #include <unistd.h>
@@ -70,6 +71,32 @@ static std::vector<unsigned char> build_rom() {
     return rom;
 }
 
+// A 32 KiB MBC3 cartridge with a clock, 8 KiB of RAM and a battery. The
+// program latches the clock and copies its hours, minutes and day low byte
+// to $C000-$C002, then stops.
+static std::vector<unsigned char> build_clock_rom() {
+    std::vector<unsigned char> rom = build_rom();
+    memcpy(&rom[0x134], "PVCLOCK", 7);
+    rom[0x147] = 0x10;  // MBC3 + timer + RAM + battery
+    rom[0x149] = 0x02;  // 8 KiB RAM
+    static const unsigned char program[] = {
+        0xF3,                    // di
+        0x3E, 0x0A, 0xEA, 0x00, 0x00,  // enable RAM and the clock
+        0x3E, 0x00, 0xEA, 0x00, 0x60,  // latch: write 0
+        0x3E, 0x01, 0xEA, 0x00, 0x60,  // then 1
+        0x3E, 0x0A, 0xEA, 0x00, 0x40, 0xFA, 0x00, 0xA0, 0xEA, 0x00, 0xC0,  // hours -> $C000
+        0x3E, 0x09, 0xEA, 0x00, 0x40, 0xFA, 0x00, 0xA0, 0xEA, 0x01, 0xC0,  // minutes -> $C001
+        0x3E, 0x0B, 0xEA, 0x00, 0x40, 0xFA, 0x00, 0xA0, 0xEA, 0x02, 0xC0,  // day low -> $C002
+        0x18, 0xFE,              // jr $
+    };
+    std::fill(rom.begin() + 0x150, rom.begin() + 0x200, 0);
+    memcpy(&rom[0x150], program, sizeof program);
+    unsigned char sum = 0;
+    for (int i = 0x134; i <= 0x14C; i++) sum = sum - rom[i] - 1;
+    rom[0x14D] = sum;
+    return rom;
+}
+
 struct Frame {
     std::vector<gambatte::uint_least32_t> video;
     std::vector<gambatte::uint_least32_t> audio;
@@ -116,6 +143,36 @@ static size_t find_record(const std::vector<char> &bytes, size_t n, size_t first
         at = len_at + 3 + len;
     }
     return 0;
+}
+
+// Writes bytes to path, failing the smoke if the write or the close falls short.
+static void write_file(const std::string &path, const void *data, size_t size, const char *what) {
+    std::FILE *out = std::fopen(path.c_str(), "wb");
+    if (!out) fail(8, what);
+    const bool wrote = std::fwrite(data, 1, size, out) == size;
+    if (std::fclose(out) || !wrote) fail(8, what);
+}
+
+// What a partial restore could change: the CPU, every RAM area, video RAM,
+// the I/O registers (sound, timers, LCD) and the cycle counter.
+struct MachineProbe {
+    int regs[10];
+    std::vector<unsigned char> wram, vram, io, cart;
+    unsigned long long time;
+    bool operator==(const MachineProbe &o) const {
+        return !memcmp(regs, o.regs, sizeof regs) && wram == o.wram && vram == o.vram && io == o.io && cart == o.cart && time == o.time;
+    }
+};
+
+static MachineProbe probe() {
+    MachineProbe p;
+    gb.getRegs(p.regs);
+    p.wram.assign(gb.wramData(0), gb.wramData(0) + gb.wramSize());
+    p.vram.assign(gb.vramData(), gb.vramData() + (gb.isCgb() ? 0x4000 : 0x2000));
+    p.io.assign(gb.ioamhramData(), gb.ioamhramData() + 0x200);
+    if (gb.cartRamData()) p.cart.assign(gb.cartRamData(), gb.cartRamData() + gb.cartRamSize());
+    p.time = gb.timeNow();
+    return p;
 }
 
 static std::string temp_dir() {
@@ -189,21 +246,27 @@ int main() {
         const size_t n = in ? std::fread(bytes.data(), 1, bytes.size(), in) : 0;
         if (in) std::fclose(in);
         const std::string cut_path = dir + "/cut.gqs";
-        std::FILE *cut = std::fopen(cut_path.c_str(), "wb");
-        if (!cut || n < 64) fail(8, "could not copy the state");
-        std::fwrite(bytes.data(), 1, n - 7, cut);
-        std::fclose(cut);
+        if (n < 64) fail(8, "could not copy the state");
+        // Every refused state must leave the whole machine as it was. The live
+        // machine is 8 frames past the saved state, so a partial restore of any
+        // part of it shows up in these probes. (A raw saveState can't be compared:
+        // it also writes fields the cartridge type never sets.)
+        const MachineProbe before = probe();
+        if (!(probe() == before)) fail(8, "the machine probe is not repeatable");
+        auto refused_unchanged = [&](const char *what) {
+            if (!(probe() == before)) fail(8, what);
+        };
+        write_file(cut_path, bytes.data(), n - 7, "could not write the truncated state");
         if (gb.loadState(cut_path)) fail(8, "a truncated state loaded");
+        refused_unchanged("a refused truncated state changed the machine");
         // A state that ends after its thumbnail has no CPU records. The header
         // is 0xFF, the format version and the mode, then the thumbnail length.
         if (uint8_t(bytes[0]) != 0xFF) fail(8, "the state header changed");
         const size_t thumb = (size_t(uint8_t(bytes[3])) << 16) | (size_t(uint8_t(bytes[4])) << 8) | uint8_t(bytes[5]);
         if (6 + thumb >= n) fail(8, "the thumbnail length is wrong");
-        cut = std::fopen(cut_path.c_str(), "wb");
-        if (!cut) fail(8, "could not copy the state");
-        std::fwrite(bytes.data(), 1, 6 + thumb, cut);
-        std::fclose(cut);
+        write_file(cut_path, bytes.data(), 6 + thumb, "could not write the state without records");
         if (gb.loadState(cut_path)) fail(8, "a state without records loaded");
+        refused_unchanged("a refused state without records changed the machine");
         unlink(cut_path.c_str());
         // A WRAM record one byte short is refused before anything is restored.
         static const char wram_label[] = "wram";
@@ -217,11 +280,10 @@ int main() {
         shorter[len_at + 1] = char((wram_len - 1) >> 8);
         shorter[len_at + 2] = char(wram_len - 1);
         const std::vector<unsigned char> wram_before(gb.wramData(0), gb.wramData(0) + gb.wramSize());
-        cut = std::fopen(cut_path.c_str(), "wb");
-        if (!cut || std::fwrite(shorter.data(), 1, shorter.size(), cut) != shorter.size() || std::fclose(cut))
-            fail(8, "could not write the short state");
+        write_file(cut_path, shorter.data(), shorter.size(), "could not write the short state");
         if (gb.loadState(cut_path)) fail(8, "a state with a short WRAM record loaded");
         if (memcmp(gb.wramData(0), wram_before.data(), wram_before.size())) fail(8, "a refused state changed WRAM");
+        refused_unchanged("a refused state with a short WRAM record changed the machine");
         unlink(cut_path.c_str());
         // A PC record with no payload would load as PC 0; it is refused instead.
         size_t pc_len = 0;
@@ -232,22 +294,18 @@ int main() {
         empty_pc.erase(empty_pc.begin() + (std::ptrdiff_t)(pc_at + 6), empty_pc.begin() + (std::ptrdiff_t)(pc_at + 8));
         int regs_before[10], regs_after[10];
         gb.getRegs(regs_before);
-        cut = std::fopen(cut_path.c_str(), "wb");
-        if (!cut || std::fwrite(empty_pc.data(), 1, empty_pc.size(), cut) != empty_pc.size() || std::fclose(cut))
-            fail(8, "could not write the state with an empty PC record");
+        write_file(cut_path, empty_pc.data(), empty_pc.size(), "could not write the state with an empty PC record");
         if (gb.loadState(cut_path)) fail(8, "a state with an empty PC record loaded");
         gb.getRegs(regs_after);
         if (memcmp(regs_before, regs_after, sizeof regs_before)) fail(8, "a refused state changed the CPU registers");
+        refused_unchanged("a refused state with an empty PC record changed the machine");
         unlink(cut_path.c_str());
-    }
-    {
         // States from the 2014 engine (header 0x00 0x01) use another format and are refused.
         const std::string old_path = dir + "/old.gqs";
-        std::FILE *old = std::fopen(old_path.c_str(), "wb");
         const unsigned char header[] = {0x00, 0x01, 0x00, 0x00, 0x00, 'c', 'c', 0x00, 0x00, 0x00, 0x04, 1, 2, 3, 4};
-        if (!old || std::fwrite(header, 1, sizeof header, old) != sizeof header || std::fclose(old))
-            fail(8, "could not write the old state");
+        write_file(old_path, header, sizeof header, "could not write the old state");
         if (gb.loadState(old_path)) fail(8, "a 2014-format state loaded");
+        refused_unchanged("a refused 2014-format state changed the machine");
         unlink(old_path.c_str());
     }
     if (!gb.loadState(state_path)) fail(8, "loadState failed");
@@ -256,6 +314,41 @@ int main() {
         if (replay.video != recorded[i].video) fail(9, "replayed video differs");
         if (replay.audio != recorded[i].audio) fail(9, "replayed audio differs");
         if (replay.counter != recorded[i].counter) fail(9, "replayed RAM differs");
+    }
+
+    {
+        // Battery saves from the old engine still load: an 8 KiB .sav, and a
+        // four-byte .rtc that holds only the time the clock was last saved (the
+        // old format; the clock registers then count up from zero).
+        const std::vector<unsigned char> clock_rom = build_clock_rom();
+        const std::string clock_path = dir + "/clock.gb", sav_path = dir + "/clock.sav", rtc_path = dir + "/clock.rtc";
+        write_file(clock_path, clock_rom.data(), clock_rom.size(), "could not write the clock ROM");
+        std::vector<unsigned char> sav(0x2000);
+        for (size_t i = 0; i < sav.size(); i++) sav[i] = (unsigned char)(i * 7 + 3);
+        write_file(sav_path, sav.data(), sav.size(), "could not write the .sav file");
+        // Saved 2 hours 5 minutes 30 seconds ago.
+        const unsigned long saved = (unsigned long)std::time(nullptr) - (2 * 3600 + 5 * 60 + 30);
+        const unsigned char rtc[] = {(unsigned char)(saved >> 24), (unsigned char)(saved >> 16), (unsigned char)(saved >> 8), (unsigned char)saved};
+        write_file(rtc_path, rtc, sizeof rtc, "could not write the .rtc file");
+        static gambatte::GB clock;
+        clock.setInputGetter(&no_input, nullptr);
+        clock.setSaveDir(dir);
+        if (clock.load(clock_path, gambatte::GB::NO_BIOS) != gambatte::LOADRES_OK) fail(10, "the clock ROM did not load");
+        if (!clock.cartRamData() || clock.cartRamSize() != sav.size() || memcmp(clock.cartRamData(), sav.data(), sav.size()))
+            fail(10, "the old .sav file did not load into cartridge RAM");
+        std::size_t samples = frame_samples;
+        for (int i = 0; i < 4; i++) {
+            samples = frame_samples;
+            clock.runFor(video.data(), width, audio.data(), samples);
+        }
+        const unsigned char hours = clock.wramData(0)[0], minutes = clock.wramData(0)[1], day = clock.wramData(0)[2];
+        if (hours != 2 || (minutes != 5 && minutes != 6) || day != 0) {
+            fprintf(stderr, "smoke: clock read %u:%02u day %u, expected 2:05 day 0\n", hours, minutes, day);
+            return 10;
+        }
+        unlink(clock_path.c_str());
+        unlink(sav_path.c_str());
+        unlink(rtc_path.c_str());
     }
 
     unlink(rom_path.c_str());
